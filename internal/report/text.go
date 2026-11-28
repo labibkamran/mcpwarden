@@ -1,7 +1,8 @@
 // Package report writes scan results (FR-020). Text is the terminal format: one block per target
 // with its grade, or the reason it was unreachable or is not an MCP endpoint; each finding with its
 // evidence, a fix in plain words and a documentation link (NFR-013), including static config
-// findings on targets that were not graded; notes about probes that failed; then a one-line summary. JSON and SARIF arrive in milestone 4. Writes go through
+// findings on targets that were not graded; notes about probes that failed; then a one-line
+// summary. JSON (json.go) and SARIF (sarif.go) are the machine formats. Writes go through
 // errWriter, so a full disk or a closed pipe is reported once instead of being ignored.
 package report
 

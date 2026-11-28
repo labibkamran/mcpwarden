@@ -124,6 +124,12 @@ func TestRunRespectsConcurrency(t *testing.T) {
 	}
 }
 
+func TestRunWithNoTargets(t *testing.T) {
+	if got := engine.Run(context.Background(), nil, options(4)); len(got) != 0 {
+		t.Errorf("Run(nil) = %d results, want 0", len(got))
+	}
+}
+
 func configCheck() check.Check {
 	return check.Check{
 		Rule: check.Rule{ID: "MW901", Severity: check.SeverityHigh},

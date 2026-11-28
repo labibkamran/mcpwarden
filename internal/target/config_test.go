@@ -95,6 +95,29 @@ func TestParseConfigKeepsTheEntry(t *testing.T) {
 	}
 }
 
+func TestParseConfigRecordsTheLineOfEachEntry(t *testing.T) {
+	data := `{
+  // a comment line
+  "other": [{"servers": {"api": {}}}],
+  "servers": {
+    "api": {"url": "https://api.example.com/mcp"},
+    "local": {
+      "command": "node"
+    }
+  }
+}`
+
+	targets, err := target.ParseConfig("cfg.json", []byte(data))
+
+	if err != nil {
+		t.Fatalf("ParseConfig error: %v", err)
+	}
+	got := map[string]int{targets[0].Server.Name: targets[0].Server.Line, targets[1].Server.Name: targets[1].Server.Line}
+	if want := map[string]int{"api": 5, "local": 6}; !maps.Equal(got, want) {
+		t.Errorf("lines = %v, want %v", got, want)
+	}
+}
+
 func TestParseConfigRejects(t *testing.T) {
 	tests := []struct {
 		name    string

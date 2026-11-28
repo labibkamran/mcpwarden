@@ -2,9 +2,9 @@
 // selected rules and write the report to stdout or --output. Exit codes: 1 when any finding is at
 // or above --fail-on; otherwise 2 when a target was unreachable or is not an MCP endpoint, because
 // its result is missing; otherwise 0. Usage errors exit 2 with a pointer to -h (FR-004), and
-// Ctrl-C cancels the scan. Servers from --config are scanned after the URL arguments. JSON and
-// SARIF output (milestone 4) are refused until they exist. The report file gets mode 0600 because
-// it lists the target's weaknesses.
+// Ctrl-C cancels the scan. Servers from --config are scanned after the URL arguments. --format
+// picks the text, JSON or SARIF writer. The report file gets mode 0600 because it lists the
+// target's weaknesses.
 
 package cli
 
@@ -34,9 +34,6 @@ func runScan(args []string, stdout, stderr io.Writer, version string) int {
 		printScanUsage(stdout)
 		return ExitOK
 	}
-	if err == nil {
-		err = checkSupported(opts)
-	}
 	var targets []target.Target
 	if err == nil {
 		targets, err = scanTargets(opts)
@@ -49,18 +46,11 @@ func runScan(args []string, stdout, stderr io.Writer, version string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	results := engine.Run(ctx, targets, engineOptions(opts, version))
-	if err := writeReport(opts.Output, stdout, results); err != nil {
+	if err := writeReport(opts, version, stdout, results); err != nil {
 		fmt.Fprintf(stderr, "mcpwarden scan: write report: %v\n", err)
 		return ExitError
 	}
 	return exitCode(results, opts.FailOn)
-}
-
-func checkSupported(opts ScanOptions) error {
-	if opts.Format != "text" {
-		return fmt.Errorf("--format %s: json and sarif reports arrive in milestone 4", opts.Format)
-	}
-	return nil
 }
 
 func engineOptions(opts ScanOptions, version string) engine.Options {
@@ -76,16 +66,27 @@ func engineOptions(opts ScanOptions, version string) engine.Options {
 	}
 }
 
-func writeReport(path string, stdout io.Writer, results []engine.Result) (err error) {
-	if path == "" {
-		return report.Text(stdout, results)
+func writeReport(opts ScanOptions, version string, stdout io.Writer, results []engine.Result) (err error) {
+	if opts.Output == "" {
+		return render(stdout, opts.Format, version, results)
 	}
-	f, err := os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(filepath.Clean(opts.Output), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	return report.Text(f, results)
+	return render(f, opts.Format, version, results)
+}
+
+func render(w io.Writer, format, version string, results []engine.Result) error {
+	switch format {
+	case "json":
+		return report.JSON(w, results, version)
+	case "sarif":
+		return report.SARIF(w, results, version)
+	default:
+		return report.Text(w, results)
+	}
 }
 
 func exitCode(results []engine.Result, failOn check.Severity) int {

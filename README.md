@@ -5,7 +5,7 @@ Fast, offline security scanner for MCP servers — checks 2026-07-28 auth confor
 
 ## Status
 
-Milestone 3 of 5: `scan` checks remote MCP servers and MCP client config files (Claude Desktop, Cursor, Claude Code, VS Code) against rules [MW001–MW012](docs/rules.md) and prints a text report with a grade from A to F. JSON and SARIF reports arrive in milestone 4.
+Milestone 4 of 5: `scan` checks remote MCP servers and MCP client config files (Claude Desktop, Cursor, Claude Code, VS Code) against rules [MW001–MW012](docs/rules.md) and reports a grade from A to F as text, JSON or SARIF. A GitHub Action and signed release binaries arrive in milestone 5.
 
 ## Example
 
@@ -64,6 +64,17 @@ Flags and URLs can come in any order; `--header`, `--enable` and `--disable` can
 | 2 | Usage error or scanner failure, including an unreachable target or a URL that is not an MCP endpoint; no reliable result |
 
 Exit code 1 wins when one target has findings and another is unreachable.
+
+## Reports
+
+`--format text` (the default) is for people. The two machine formats are stable:
+
+- **`json`**: `schema_version` (now `1.0`; the major number changes only on a breaking change), `tool` with `name` and `version`, and `results`, one per target in input order. Each result has `target`, `status` (`scanned`, `unreachable` or `not-mcp`), `grade` when scanned, `error` when not, `config` (`path`, `line`, `server`) for config file entries, `findings` (always an array) and `notes` about probes that failed. Each finding has `rule_id`, `severity`, `title`, `evidence`, `remediation`, `owasp` and `docs_url`.
+- **`sarif`**: SARIF 2.1.0 for GitHub code scanning and other SARIF viewers. Critical and high findings are errors, medium warnings, low notes, and each rule carries a `security-severity` so GitHub ranks the alerts. Config findings point at the server's line in the file; URL findings point at the URL's host and path. Upload the file with GitHub's `upload-sarif` action.
+
+```sh
+mcpwarden scan --config .vscode/mcp.json --format sarif --output mcpwarden.sarif
+```
 
 ## Build
 
