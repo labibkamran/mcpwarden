@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "mcpwarden",
+    "version": "1.2.3"
+  },
+  "results": [
+    {
+      "target": "https://open.example/mcp",
+      "status": "scanned",
+      "grade": "D",
+      "findings": [
+        {
+          "rule_id": "MW001",
+          "severity": "critical",
+          "title": "No authentication required",
+          "evidence": "tools/list returned 200 with 2 tools and no token",
+          "remediation": "Require OAuth 2.1 bearer tokens.",
+          "docs_url": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw001"
+        }
+      ],
+      "notes": [
+        "CORS preflight: connection reset"
+      ]
+    },
+    {
+      "target": "http://down.example/mcp",
+      "status": "unreachable",
+      "error": "tools/list: connection refused",
+      "findings": [
+        {
+          "rule_id": "MW010",
+          "severity": "high",
+          "title": "Plain HTTP endpoint",
+          "evidence": "the url uses http:// on a non-local host",
+          "remediation": "Serve the endpoint over HTTPS.",
+          "docs_url": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw010"
+        }
+      ]
+    },
+    {
+      "target": "https://site.example/",
+      "status": "not-mcp",
+      "error": "tools/list got HTTP 404 (text/html) instead of an MCP response",
+      "findings": []
+    },
+    {
+      "target": "https://safe.example/mcp",
+      "status": "scanned",
+      "grade": "A",
+      "findings": []
+    },
+    {
+      "target": ".vscode/mcp.json: files",
+      "config": {
+        "path": ".vscode/mcp.json",
+        "line": 3,
+        "server": "files"
+      },
+      "status": "scanned",
+      "grade": "C",
+      "findings": [
+        {
+          "rule_id": "MW008",
+          "severity": "high",
+          "title": "STDIO server runs through a shell",
+          "evidence": "command sh runs a shell",
+          "remediation": "Run the server binary directly.",
+          "owasp": "MCP05:2025 Command Injection & Execution",
+          "docs_url": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw008"
+        }
+      ]
+    }
+  ]
+}
