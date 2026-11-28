@@ -127,23 +127,39 @@ func TestScanReportFileError(t *testing.T) {
 	}
 }
 
-func TestScanRefusesUnfinishedFeatures(t *testing.T) {
+func TestScanFormats(t *testing.T) {
 	tests := []struct {
-		name       string
-		args       []string
-		wantStderr string
+		format     string
+		wantPrefix string
+		wantText   string
 	}{
-		{name: "json report", args: []string{"scan", "https://a.example", "--format", "json"}, wantStderr: "arrive in milestone 4"},
+		{format: "json", wantPrefix: "{\n  \"schema_version\": \"1.0\"", wantText: `"grade": "A"`},
+		{format: "sarif", wantPrefix: "{\n  \"$schema\"", wantText: `"version": "2.1.0"`},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			code, _, stderr := runCLI(tt.args...)
+		t.Run(tt.format, func(t *testing.T) {
+			code, stdout, _ := runCLI("scan", serve(t, mockserver.Secure()), "--format", tt.format)
 
-			if code != cli.ExitError || !strings.Contains(stderr, tt.wantStderr) {
-				t.Errorf("exit %d, stderr %q; want 2 and %q", code, stderr, tt.wantStderr)
+			if code != cli.ExitOK || !strings.HasPrefix(stdout, tt.wantPrefix) || !strings.Contains(stdout, tt.wantText) {
+				t.Errorf("exit %d, stdout %q; want 0, a %s report containing %s", code, stdout, tt.format, tt.wantText)
 			}
 		})
+	}
+}
+
+func TestScanWritesSARIFFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mcpwarden.sarif")
+	config := writeConfig(t, `{"mcpServers": {"files": {"command": "sh", "args": ["-c", "npx server"]}}}`)
+
+	code, _, _ := runCLI("scan", "--config", config, "--format", "sarif", "--output", path)
+
+	report, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read report: %v", err)
+	}
+	if code != cli.ExitFindings || !strings.Contains(string(report), `"ruleId": "MW008"`) {
+		t.Errorf("exit %d, report %s; want 1 and an MW008 result", code, report)
 	}
 }
 
