@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "mcpwarden",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/labibkamran/mcpwarden",
+          "rules": [
+            {
+              "id": "MW001",
+              "shortDescription": {
+                "text": "No authentication required"
+              },
+              "fullDescription": {
+                "text": "No authentication required"
+              },
+              "help": {
+                "text": "Require OAuth 2.1 bearer tokens. https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw001"
+              },
+              "helpUri": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw001",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "security-severity": "9.5"
+              }
+            },
+            {
+              "id": "MW008",
+              "shortDescription": {
+                "text": "STDIO server runs through a shell"
+              },
+              "fullDescription": {
+                "text": "STDIO server runs through a shell"
+              },
+              "help": {
+                "text": "Run the server binary directly. https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw008"
+              },
+              "helpUri": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw008",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security",
+                  "MCP05:2025 Command Injection & Execution"
+                ],
+                "security-severity": "8.0"
+              }
+            },
+            {
+              "id": "MW010",
+              "shortDescription": {
+                "text": "Plain HTTP endpoint"
+              },
+              "fullDescription": {
+                "text": "Plain HTTP endpoint"
+              },
+              "help": {
+                "text": "Serve the endpoint over HTTPS. https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw010"
+              },
+              "helpUri": "https://github.com/labibkamran/mcpwarden/blob/main/docs/rules.md#mw010",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "properties": {
+                "tags": [
+                  "security"
+                ],
+                "security-severity": "8.0"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "toolExecutionNotifications": [
+            {
+              "level": "warning",
+              "message": {
+                "text": "https://open.example/mcp: CORS preflight: connection reset"
+              }
+            },
+            {
+              "level": "error",
+              "message": {
+                "text": "http://down.example/mcp: tools/list: connection refused"
+              }
+            },
+            {
+              "level": "error",
+              "message": {
+                "text": "https://site.example/: tools/list got HTTP 404 (text/html) instead of an MCP response"
+              }
+            }
+          ]
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "MW001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "https://open.example/mcp: tools/list returned 200 with 2 tools and no token"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "open.example/mcp"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "MW010",
+          "ruleIndex": 2,
+          "level": "error",
+          "message": {
+            "text": "http://down.example/mcp: the url uses http:// on a non-local host"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "down.example/mcp"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "MW008",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": ".vscode/mcp.json: files: command sh runs a shell"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".vscode/mcp.json"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
