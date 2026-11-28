@@ -4,8 +4,9 @@
 // STDIO commands are kept as text and never executed (SRS 2.4). An entry whose url is not a plain
 // http(s) URL, for example one built from a ${...} variable, keeps URL nil: its config is still
 // checked but nothing is probed. VS Code allows comments and trailing commas, so they are blanked
-// out first, keeping byte offsets, which lets syntax errors report the right line. Errors name the
-// server, never a value, because env and headers often hold secrets (FR-022).
+// out first, keeping byte offsets, which lets syntax errors and Server.Line (lines.go) report the
+// right line. Errors name the server, never a value, because env and headers often hold secrets
+// (FR-022).
 
 package target
 
@@ -20,6 +21,7 @@ import (
 
 type Server struct {
 	ConfigPath string
+	Line       int
 	Name       string
 	Command    string
 	Args       []string
@@ -54,6 +56,10 @@ func ParseConfig(path string, data []byte) ([]Target, error) {
 	if len(entries) == 0 {
 		return nil, errors.New(`no MCP servers found: want "mcpServers" (Claude Desktop, Cursor) or "servers" (VS Code)`)
 	}
+	lines, err := serverLines(clean)
+	if err != nil {
+		return nil, fmt.Errorf("locate server entries: %w", err)
+	}
 
 	targets := make([]Target, 0, len(entries))
 	for _, name := range slices.Sorted(maps.Keys(entries)) {
@@ -61,6 +67,7 @@ func ParseConfig(path string, data []byte) ([]Target, error) {
 		if err != nil {
 			return nil, err
 		}
+		t.Server.Line = lines[name]
 		targets = append(targets, t)
 	}
 	return targets, nil
