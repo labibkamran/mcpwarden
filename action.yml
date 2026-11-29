@@ -1,0 +1,133 @@
+# GitHub Action (FR-023): installs mcpwarden, scans the given URLs and config file, uploads the
+# SARIF report to code scanning, and fails the job when a finding reaches fail-on (exit 1) or the
+# scan itself fails (exit 2). The binary comes from this repository's GitHub release for the
+# runner's OS and CPU, and gh attestation verify checks its build provenance before it runs.
+# version defaults to the tag the action is used at (uses: labibkamran/mcpwarden@v1.0.0), else the
+# latest release; "path" uses an mcpwarden already on PATH. Inputs reach the scripts as environment
+# variables, never inlined into the script, so they cannot inject shell code. Globbing is off while
+# targets and rule IDs are split on whitespace. tar runs inside the download folder, because GNU tar
+# on Windows reads a drive letter in an archive path as a remote host. The header value goes to
+# mcpwarden, which never prints it; pass it from a secret so GitHub masks it too. Uploading needs
+# security-events: write, which pull requests from forks do not get: set upload-sarif to false there.
+name: mcpwarden
+description: Scan MCP servers and MCP client configs for authentication, authorization and configuration weaknesses
+author: labibkamran
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  targets:
+    description: MCP server URLs, separated by spaces or newlines
+    default: ""
+  config:
+    description: Path to an MCP client config file (Claude Desktop, Cursor, Claude Code or VS Code)
+    default: ""
+  fail-on:
+    description: Lowest severity that fails the job (low, medium, high or critical)
+    default: high
+  header:
+    description: 'One request header for the target, for example "Authorization: Bearer <token>" built from a secret'
+    default: ""
+  enable:
+    description: Opt-in rule IDs to turn on, separated by spaces (for example MW011 MW012)
+    default: ""
+  disable:
+    description: Rule IDs to turn off, separated by spaces
+    default: ""
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning
+    default: "true"
+  sarif-file:
+    description: Where to write the SARIF report
+    default: mcpwarden.sarif
+  version:
+    description: Release tag to install, "latest", or "path" to use mcpwarden from PATH
+    default: ""
+  token:
+    description: Token used to download the release and verify its attestation
+    default: ${{ github.token }}
+
+outputs:
+  exit-code:
+    description: mcpwarden's exit code (0 passed, 1 findings at or above fail-on, 2 scan error)
+    value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: Path of the SARIF report
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install mcpwarden
+      if: inputs.version != 'path'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        tag="$VERSION"
+        if [ -z "$tag" ]; then
+          case "$ACTION_REF" in v[0-9]*) tag="$ACTION_REF" ;; *) tag=latest ;; esac
+        fi
+        case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=darwin ;; Windows) os=windows ;; *) os=unknown ;; esac
+        case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) arch=unknown ;; esac
+        if [ "$os" = unknown ] || [ "$arch" = unknown ]; then
+          echo "::error::mcpwarden has no release for $RUNNER_OS $RUNNER_ARCH"
+          exit 1
+        fi
+        if [ "$tag" = latest ]; then set --; else set -- "$tag"; fi
+        dir="$RUNNER_TEMP/mcpwarden"
+        mkdir -p "$dir"
+        gh release download "$@" --repo labibkamran/mcpwarden --pattern "mcpwarden_*_${os}_${arch}.tar.gz" --dir "$dir" --clobber
+        cd "$dir"
+        archive="$(ls mcpwarden_*_"${os}"_"${arch}".tar.gz)"
+        gh attestation verify "$archive" --repo labibkamran/mcpwarden
+        tar -xzf "$archive"
+        echo "$dir" >> "$GITHUB_PATH"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+        CONFIG: ${{ inputs.config }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        HEADER: ${{ inputs.header }}
+        ENABLE: ${{ inputs.enable }}
+        DISABLE: ${{ inputs.disable }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        set -uo pipefail
+        set -f
+        args=(scan --format sarif --output "$SARIF_FILE" --fail-on "$FAIL_ON")
+        for t in $TARGETS; do args+=("$t"); done
+        for id in $ENABLE; do args+=(--enable "$id"); done
+        for id in $DISABLE; do args+=(--disable "$id"); done
+        if [ -n "$CONFIG" ]; then args+=(--config "$CONFIG"); fi
+        if [ -n "$HEADER" ]; then args+=(--header "$HEADER"); fi
+        mcpwarden version
+        code=0
+        mcpwarden "${args[@]}" || code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ -s "$SARIF_FILE" ]; then
+          echo "sarif=true" >> "$GITHUB_OUTPUT"
+          jq -r '.runs[0] | (.results[] | "\(.level)\t\(.ruleId)\t\(.message.text)"),
+            (.invocations[0].toolExecutionNotifications // [] | .[] | "\(.level)\tscan\t\(.message.text)")' "$SARIF_FILE"
+        fi
+
+    - name: Upload SARIF
+      if: always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif == 'true'
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: mcpwarden
+
+    - name: Result
+      if: always() && steps.scan.outputs.exit-code != ''
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
+      run: exit "$EXIT_CODE"

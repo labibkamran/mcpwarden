@@ -41,6 +41,8 @@ internal/<feature>/       one package per feature (table below)
   <name>_test.go          its tests, package <feature>_test
 test/mockserver/          configurable MCP server: Secure() plus one-setting vulnerable variants
 test/integration/         end-to-end rule tests against the mock servers
+action.yml                GitHub Action (composite): install release binary, scan, upload SARIF
+.goreleaser.yaml          release build: binaries, SBOMs, cosign signature (run by release.yml)
 ```
 
 | Package | Responsibility |

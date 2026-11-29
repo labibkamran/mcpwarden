@@ -1,0 +1,49 @@
+# Tagged releases (SRS 12.4, NFR-015): static binaries for Linux, macOS and Windows on amd64 and
+# arm64, built reproducibly (-trimpath, commit timestamps). Archives are tar.gz on every platform,
+# which the Action extracts the same way everywhere and Windows 10+ opens with tar. checksums.txt
+# is signed keyless with cosign through GitHub OIDC (a .sigstore.json bundle), syft writes an
+# SBOM per archive, and the release workflow attests build provenance for every file in
+# checksums.txt. The version is the tag, as mcpwarden version prints it. Tags such as v1.0.0-rc.1
+# become pre-releases, so the Action's "latest" never installs them.
+version: 2
+project_name: mcpwarden
+
+builds:
+  - main: ./cmd/mcpwarden
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Tag }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - ${artifact}
+      - --yes
+    artifacts: checksum
+
+release:
+  prerelease: auto
+
+changelog:
+  use: github
