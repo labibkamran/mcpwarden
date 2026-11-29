@@ -1,0 +1,66 @@
+# Publishes a GitHub release when a v* tag is pushed (SRS 12.4, NFR-015): tests gate the release,
+# GoReleaser builds and signs (see .goreleaser.yaml), and actions/attest records SLSA build
+# provenance for every archive so users can run gh attestation verify. Only this job gets write
+# permissions; id-token lets cosign and attest sign keyless through GitHub OIDC. The verify job then
+# installs the new release through the Action on each runner OS, which checks the attestation too.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./...
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt
+
+  verify:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        id: scan
+        continue-on-error: true
+        with:
+          version: ${{ github.ref_name }}
+          config: test/integration/testdata/shell-config.json
+          upload-sarif: "false"
+      - shell: bash
+        run: test "$(mcpwarden version)" = "mcpwarden $GITHUB_REF_NAME" && test "$EXIT_CODE" = 1
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
