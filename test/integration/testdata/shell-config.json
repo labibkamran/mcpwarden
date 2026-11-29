@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "bash",
+      "args": ["-c", "npx -y @example/files-server"]
+    }
+  }
+}

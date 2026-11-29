@@ -1,0 +1,45 @@
+# Tests the composite action (action.yml) on every runner OS against a config that MW008 flags.
+# It runs with version: path on a binary built from this commit, because the release download
+# path can only be tested once a release exists; release.yml covers that after each tag.
+name: action
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/bin/" ./cmd/mcpwarden
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: ./
+        id: scan
+        continue-on-error: true
+        with:
+          version: path
+          config: test/integration/testdata/shell-config.json
+          upload-sarif: "false"
+      - shell: bash
+        run: |
+          test "$EXIT_CODE" = 1
+          jq -e '[.runs[0].results[] | {ruleId, line: .locations[0].physicalLocation.region.startLine}]
+            == [{"ruleId": "MW008", "line": 3}]' mcpwarden.sarif
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
