@@ -3,7 +3,8 @@
 # which the Action extracts the same way everywhere and Windows 10+ opens with tar. checksums.txt
 # is signed keyless with cosign through GitHub OIDC (a .sigstore.json bundle), syft writes an
 # SBOM per archive, and the release workflow attests build provenance for every file in
-# checksums.txt. The version is the tag, as mcpwarden version prints it.
+# checksums.txt. The version is the tag, as mcpwarden version prints it. Tags such as v1.0.0-rc.1
+# become pre-releases, so the Action's "latest" never installs them.
 version: 2
 project_name: mcpwarden
 
@@ -40,6 +41,9 @@ signs:
       - ${artifact}
       - --yes
     artifacts: checksum
+
+release:
+  prerelease: auto
 
 changelog:
   use: github
