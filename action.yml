@@ -27,7 +27,7 @@ inputs:
     description: Lowest severity that fails the job (low, medium, high or critical)
     default: high
   header:
-    description: 'One request header for the target, for example "Authorization: Bearer ${{ secrets.MCP_TOKEN }}"'
+    description: 'One request header for the target, for example "Authorization: Bearer <token>" built from a secret'
     default: ""
   enable:
     description: Opt-in rule IDs to turn on, separated by spaces (for example MW011 MW012)
