@@ -5,7 +5,7 @@ Fast, offline security scanner for MCP servers — checks 2026-07-28 auth confor
 
 ## Status
 
-Milestone 4 of 5: `scan` checks remote MCP servers and MCP client config files (Claude Desktop, Cursor, Claude Code, VS Code) against rules [MW001–MW012](docs/rules.md) and reports a grade from A to F as text, JSON or SARIF. A GitHub Action and signed release binaries arrive in milestone 5.
+Release 1.0: `scan` checks remote MCP servers and MCP client config files (Claude Desktop, Cursor, Claude Code, VS Code) against rules [MW001–MW012](docs/rules.md) and reports a grade from A to F as text, JSON or SARIF. Signed binaries for Linux, macOS and Windows ship on every release, and a [GitHub Action](#github-action) runs scans in CI.
 
 ## Example
 
@@ -76,15 +76,49 @@ Exit code 1 wins when one target has findings and another is unreachable.
 mcpwarden scan --config .vscode/mcp.json --format sarif --output mcpwarden.sarif
 ```
 
-## Build
+## Install
 
-Requires Go 1.27 or later (with the default `GOTOOLCHAIN=auto`, older Go downloads it automatically).
+Download the archive for your platform from the [latest release](https://github.com/labibkamran/mcpwarden/releases/latest) and put `mcpwarden` on your `PATH`. Each release carries build provenance, a cosign-signed `checksums.txt` and an SBOM per archive. Verify an archive with either:
+
+```sh
+gh attestation verify mcpwarden_1.0.0_linux_amd64.tar.gz --repo labibkamran/mcpwarden
+
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/labibkamran/mcpwarden/.github/workflows/release.yml@refs/tags/v1.0.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --check --ignore-missing checksums.txt
+```
+
+Or build it with Go 1.27 or later (with the default `GOTOOLCHAIN=auto`, older Go downloads it automatically):
 
 ```sh
 go install github.com/labibkamran/mcpwarden/cmd/mcpwarden@latest
 # or from a clone
 make build   # writes bin/mcpwarden
 ```
+
+## GitHub Action
+
+The action installs the release binary for the runner, checks its provenance, scans, uploads the SARIF report to code scanning (alerts appear in the Security tab) and fails the job on findings at or above `fail-on`:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write   # to upload SARIF
+
+jobs:
+  mcpwarden:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: labibkamran/mcpwarden@v1.0.0
+        with:
+          config: .vscode/mcp.json
+          targets: https://mcp.example.com/mcp
+          header: "Authorization: Bearer ${{ secrets.MCP_TOKEN }}"
+```
+
+Inputs: `targets` (URLs, space or newline separated), `config`, `fail-on` (default `high`), `header`, `enable`, `disable`, `upload-sarif` (default `true`; set `false` on pull requests from forks, which cannot upload), `sarif-file` (default `mcpwarden.sarif`) and `version` (defaults to the tag the action is used at). Outputs: `exit-code` and `sarif-file`. Pin the action to a commit SHA if your policy requires it.
 
 ## Development
 
