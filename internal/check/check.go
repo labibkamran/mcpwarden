@@ -1,7 +1,8 @@
 // Package check holds the security rules (MW001–MW012) and the types they share (FR-015 to
 // FR-017). A Check pairs a Rule's metadata with a pure Evaluate function: evidence in, one summary
 // per finding out, no I/O. Catalog lists every rule; adding one means a new file, its test and a
-// line in Catalog, with no engine change (NFR-014). Run recovers a check that panics, reports it
+// line in Catalog, with no engine change (NFR-014). A check whose risk depends on the target sets
+// SeverityFor, and Run stamps its answer on the finding's copy of the Rule. Run recovers a check that panics, reports it
 // as an error and carries on with the others (NFR-012). Select runs every rule except disabled ones
 // and OptIn rules that were not enabled (FR-018). OWASP labels refer to the OWASP MCP Top 10
 // (2025, beta); DocURL points at the rule's section in docs/rules.md (NFR-013).
@@ -38,7 +39,8 @@ func (r Rule) DocURL() string {
 
 type Check struct {
 	Rule
-	Evaluate func(ev *probe.Evidence) []string
+	Evaluate    func(ev *probe.Evidence) []string
+	SeverityFor func(ev *probe.Evidence) Severity
 }
 
 type Finding struct {
@@ -70,8 +72,12 @@ func Run(checks []Check, ev *probe.Evidence) ([]Finding, []error) {
 			errs = append(errs, err)
 			continue
 		}
+		rule := c.Rule
+		if c.SeverityFor != nil && len(summaries) > 0 {
+			rule.Severity = c.SeverityFor(ev)
+		}
 		for _, s := range summaries {
-			findings = append(findings, Finding{Rule: c.Rule, Evidence: s})
+			findings = append(findings, Finding{Rule: rule, Evidence: s})
 		}
 	}
 	return findings, errs

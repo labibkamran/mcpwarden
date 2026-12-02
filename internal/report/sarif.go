@@ -2,7 +2,9 @@
 // rules that produced findings, each with a short description, help text and helpUri. Critical
 // and high map to level error, medium to warning, low to note. Rules carry the "security" tag and
 // a security-severity score, which GitHub reads to rank alerts: above 9.0 is critical, 7.0-8.9
-// high, 4.0-6.9 medium, below 4.0 low (GitHub's SARIF support page).
+// high, 4.0-6.9 medium, below 4.0 low (GitHub's SARIF support page). A rule whose severity
+// depends on the target (MW002) takes the highest severity among its findings; each result keeps
+// its own level.
 // A finding on a config file points at its server entry's line. A finding on a URL has no file,
 // but GitHub shows only results with a physical location, so the location is the URL's host and
 // path without the scheme or query: an https:// URI would not match the repository root and
@@ -134,13 +136,17 @@ func SARIF(w io.Writer, results []engine.Result, version string) error {
 }
 
 func sarifRules(results []engine.Result) []sarifRule {
-	rules := []sarifRule{}
+	worst := map[string]check.Rule{}
 	for _, r := range results {
 		for _, f := range r.Findings {
-			if ruleIndex(rules, f.Rule.ID) < 0 {
-				rules = append(rules, newSARIFRule(f.Rule))
+			if seen, ok := worst[f.Rule.ID]; !ok || f.Rule.Severity > seen.Severity {
+				worst[f.Rule.ID] = f.Rule
 			}
 		}
+	}
+	rules := []sarifRule{}
+	for _, rule := range worst {
+		rules = append(rules, newSARIFRule(rule))
 	}
 	slices.SortFunc(rules, func(a, b sarifRule) int { return cmp.Compare(a.ID, b.ID) })
 	return rules
