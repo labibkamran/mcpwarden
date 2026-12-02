@@ -14,14 +14,11 @@ import (
 
 const ForeignOrigin = "https://evil.example"
 
-func (p *prober) foreignOriginToolsList(ctx context.Context, endpoint string) (*Exchange, error) {
-	req, err := newToolsListRequest(ctx, endpoint, p.toolsBody)
-	if err != nil {
-		return nil, err
-	}
-	p.addUserHeaders(req)
-	req.Header.Set("Origin", ForeignOrigin)
-	return p.send(req)
+func (p *prober) foreignOriginToolsList(ctx context.Context, endpoint string, ev *Evidence) (*Exchange, error) {
+	return p.toolsList(ctx, endpoint, func(req *http.Request) {
+		p.addUserHeaders(req)
+		req.Header.Set("Origin", ForeignOrigin)
+	}, ev)
 }
 
 func (p *prober) preflight(ctx context.Context, endpoint string) (*Exchange, error) {

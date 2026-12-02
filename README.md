@@ -1,5 +1,5 @@
 # mcpwarden
-Fast, offline security scanner for MCP servers — checks 2026-07-28 auth conformance and dangerous STDIO configs. Written in Go.
+Fast, offline security scanner for MCP servers — checks 2026-07-28 auth conformance (with a fallback for 2025-11-25 servers) and dangerous STDIO configs. Written in Go.
 
 > Scan only servers you own or are authorized to test.
 
@@ -33,12 +33,14 @@ mcpwarden scan --config .vscode/mcp.json https://mcp.example.com/mcp
 
 ## What mcpwarden sends
 
-Only read-only requests, at most ten per server plus same-host redirects, each with a 10 s timeout and a 1 MB limit on the answer:
+Only read-only requests, at most ten per server (nineteen for a 2025-11-25 server, see below) plus same-host redirects, each with a 10 s timeout and a 1 MB limit on the answer:
 
 - `POST tools/list` without credentials, then again from `Origin: https://evil.example`, carrying any `--header` values
 - with `--header` values, `POST tools/list` once more as your client, so scope and audience rules can see what the token unlocks
 - an `OPTIONS` CORS preflight from that origin
 - `GET` requests for OAuth metadata (RFC 9728, RFC 8414, OpenID Connect) on the server and its authorization server
+
+MCP 2026-07-28 lists tools in one stateless request. A server on 2025-11-25 or older, which includes every server built on an SDK 1.x, answers that with an error, so mcpwarden repeats each `tools/list` the 2025-11-25 way: `initialize`, the `notifications/initialized` notification, then `tools/list` in the session the server opened. The session is left to expire rather than closed, because closing it takes a `DELETE`. When a server still returns no tool list, or needs a token you did not pass, the report says so in a note instead of grading as if the tools had been checked.
 
 Redirects are followed only on the same host, at most three times. Requests identify themselves as `mcpwarden/<version>` with a link to this project.
 

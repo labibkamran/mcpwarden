@@ -23,6 +23,8 @@ func TestReadOnlyTransport(t *testing.T) {
 		{name: "GET is allowed", method: http.MethodGet},
 		{name: "OPTIONS is allowed", method: http.MethodOptions},
 		{name: "POST tools/list is allowed", method: http.MethodPost, mcpMethod: "tools/list"},
+		{name: "POST initialize is allowed", method: http.MethodPost, mcpMethod: "initialize"},
+		{name: "POST notifications/initialized is allowed", method: http.MethodPost, mcpMethod: "notifications/initialized"},
 		{name: "POST tools/call is refused", method: http.MethodPost, mcpMethod: "tools/call", wantErr: true},
 		{name: "POST without Mcp-Method is refused", method: http.MethodPost, wantErr: true},
 		{name: "DELETE is refused", method: http.MethodDelete, wantErr: true},

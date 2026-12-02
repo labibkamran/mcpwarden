@@ -1,6 +1,7 @@
 // Hardened HTTP client for probes (FR-011, FR-012). A guard in the transport refuses every
-// request except GET, OPTIONS and a POST whose Mcp-Method is tools/list, so no bug elsewhere can
-// send a state-changing request. Each request has a timeout. A redirect is followed only when it
+// request except GET, OPTIONS and a POST whose Mcp-Method is tools/list or, for servers on the
+// 2025-11-25 lifecycle (legacy.go), initialize or notifications/initialized, so no bug elsewhere
+// can send a state-changing request. Each request has a timeout. A redirect is followed only when it
 // keeps the scheme and host, at most 3 times; otherwise the redirect response itself is recorded.
 // Bodies are read up to 1 MB and anything longer is cut off and marked Truncated.
 
@@ -15,9 +16,11 @@ import (
 )
 
 const (
-	maxBodyBytes   = 1 << 20
-	maxRedirects   = 3
-	readOnlyMethod = "tools/list"
+	maxBodyBytes      = 1 << 20
+	maxRedirects      = 3
+	toolsListMethod   = "tools/list"
+	initializeMethod  = "initialize"
+	initializedMethod = "notifications/initialized"
 )
 
 var errNotReadOnly = errors.New("refused a request that is not read-only")
@@ -45,7 +48,16 @@ func isReadOnly(req *http.Request) bool {
 	case http.MethodGet, http.MethodOptions:
 		return true
 	case http.MethodPost:
-		return req.Header.Get("Mcp-Method") == readOnlyMethod
+		return isReadOnlyMCPMethod(req.Header.Get("Mcp-Method"))
+	default:
+		return false
+	}
+}
+
+func isReadOnlyMCPMethod(method string) bool {
+	switch method {
+	case toolsListMethod, initializeMethod, initializedMethod:
+		return true
 	default:
 		return false
 	}
