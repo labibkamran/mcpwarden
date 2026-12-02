@@ -7,21 +7,17 @@
 package probe
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 )
 
-func (p *prober) authenticatedToolsList(ctx context.Context, endpoint string) (*Exchange, error) {
-	req, err := newToolsListRequest(ctx, endpoint, p.toolsBody)
-	if err != nil {
-		return nil, err
-	}
-	p.addUserHeaders(req)
-	return p.send(req)
-}
+var ErrTokenRequired = errors.New("the server requires a token, so what a token unlocks and whether a foreign " +
+	"Origin is refused were not tested; pass --header \"Authorization: Bearer <token>\" to test them")
+
+var ErrTokenRefused = errors.New("the server refused the --header credentials, so what a token unlocks was not tested")
 
 func (p *prober) addUserHeaders(req *http.Request) {
 	for name, values := range p.opts.Headers {
@@ -29,6 +25,17 @@ func (p *prober) addUserHeaders(req *http.Request) {
 			req.Header[name] = values
 		}
 	}
+}
+
+func (p *prober) redact(text string) string {
+	for _, values := range p.opts.Headers {
+		for _, v := range values {
+			if v != "" {
+				text = strings.ReplaceAll(text, v, "[redacted]")
+			}
+		}
+	}
+	return text
 }
 
 func tokenAudience(authorization string) []string {

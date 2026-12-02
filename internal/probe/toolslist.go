@@ -6,7 +6,8 @@
 // MCP if it is a 401 or 403 challenge or a JSON-RPC 2.0 result or error; anything else, such as a
 // 404 page, means the URL is not an MCP endpoint and must not be graded. Tool annotation hints
 // are pointers because the specification gives an absent hint its own default, so absent and
-// false must stay distinguishable.
+// false must stay distinguishable. Servers that reject the stateless request get the 2025-11-25
+// handshake instead (legacy.go).
 
 package probe
 
@@ -34,7 +35,7 @@ func toolsListBody(clientVersion string) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
-		"method":  readOnlyMethod,
+		"method":  toolsListMethod,
 		"params": map[string]any{"_meta": map[string]any{
 			"io.modelcontextprotocol/protocolVersion":    ProtocolVersion,
 			"io.modelcontextprotocol/clientInfo":         map[string]string{"name": "mcpwarden", "version": clientVersion},
@@ -44,15 +45,17 @@ func toolsListBody(clientVersion string) []byte {
 	return body
 }
 
-func newToolsListRequest(ctx context.Context, url string, body []byte) (*http.Request, error) {
+func newRPCRequest(ctx context.Context, url, method, protocolVersion string, body []byte) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("MCP-Protocol-Version", ProtocolVersion)
-	req.Header.Set("Mcp-Method", readOnlyMethod)
+	req.Header.Set("Mcp-Method", method)
+	if protocolVersion != "" {
+		req.Header.Set("MCP-Protocol-Version", protocolVersion)
+	}
 	return req, nil
 }
 
@@ -68,8 +71,22 @@ func DecodeToolsList(contentType string, body []byte) ([]Tool, bool) {
 	return msg.Result.Tools, true
 }
 
+func rpcErrorMessage(ex *Exchange) string {
+	var msg struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(jsonPayload(ex.Header.Get("Content-Type"), ex.Body), &msg)
+	return msg.Error.Message
+}
+
+func isAuthChallenge(ex *Exchange) bool {
+	return ex.Status == http.StatusUnauthorized || ex.Status == http.StatusForbidden
+}
+
 func speaksMCP(ex *Exchange) bool {
-	if ex.Status == http.StatusUnauthorized || ex.Status == http.StatusForbidden {
+	if isAuthChallenge(ex) {
 		return true
 	}
 	var msg struct {

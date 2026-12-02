@@ -9,7 +9,9 @@
 // The server lists a read-only and a destructive tool, or only the read-only one with
 // ReadOnlyTools. AcceptAnyToken takes every bearer token instead of only Token, as a server that
 // skips audience validation does. Scopes is the scopes_supported list of the protected resource
-// metadata.
+// metadata. Legacy speaks only MCP 2025-11-25, as servers on an SDK 1.x do: it answers any other
+// MCP-Protocol-Version with 400, reads the method from the JSON-RPC body, and serves tools/list
+// only in the session an initialize request opened.
 package mockserver
 
 import (
@@ -23,6 +25,9 @@ const (
 	Path          = "/mcp"
 	Token         = "test-token"
 	TrustedOrigin = "https://app.example"
+
+	legacyVersion = "2025-11-25"
+	sessionID     = "session-1"
 )
 
 type Config struct {
@@ -36,6 +41,7 @@ type Config struct {
 	IssParameter    bool
 	ReadOnlyTools   bool
 	SSE             bool
+	Legacy          bool
 }
 
 func Secure() Config {
@@ -75,11 +81,50 @@ func (s *server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		s.challenge(w)
 		return
 	}
+	if s.cfg.Legacy {
+		s.handleLegacy(w, r)
+		return
+	}
 	if r.Header.Get("Mcp-Method") != "tools/list" {
 		http.Error(w, "unsupported method", http.StatusBadRequest)
 		return
 	}
 	s.writeTools(w)
+}
+
+func (s *server) handleLegacy(w http.ResponseWriter, r *http.Request) {
+	if version := r.Header.Get("MCP-Protocol-Version"); version != "" && version != legacyVersion {
+		writeRPCError(w, "Bad Request: Unsupported protocol version: "+version)
+		return
+	}
+	var msg struct {
+		Method string `json:"method"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&msg)
+	switch {
+	case msg.Method == "initialize":
+		w.Header().Set("Mcp-Session-Id", sessionID)
+		writeJSON(w, map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{
+			"protocolVersion": legacyVersion, "capabilities": map[string]any{"tools": map[string]any{}},
+			"serverInfo": map[string]string{"name": "mockserver", "version": "1"},
+		}})
+	case r.Header.Get("Mcp-Session-Id") != sessionID:
+		writeRPCError(w, "Bad Request: Mcp-Session-Id header is required")
+	case msg.Method == "notifications/initialized":
+		w.WriteHeader(http.StatusAccepted)
+	case msg.Method == "tools/list":
+		s.writeTools(w)
+	default:
+		writeRPCError(w, "Bad Request: unsupported method")
+	}
+}
+
+func writeRPCError(w http.ResponseWriter, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32000, "message": message},
+	})
 }
 
 func (s *server) accepts(authorization string) bool {
