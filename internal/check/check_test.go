@@ -95,6 +95,20 @@ func TestRunTurnsSummariesIntoFindings(t *testing.T) {
 	}
 }
 
+func TestRunStampsTheSeverityTheCheckChoseOnItsFindings(t *testing.T) {
+	downgraded := fixedCheck("MW901", "a")
+	downgraded.SeverityFor = func(*probe.Evidence) check.Severity { return check.SeverityLow }
+
+	findings, _ := check.Run([]check.Check{downgraded}, &probe.Evidence{})
+
+	if len(findings) != 1 || findings[0].Rule.Severity != check.SeverityLow {
+		t.Errorf("findings = %v, want one at low", findings)
+	}
+	if downgraded.Severity != check.SeverityHigh {
+		t.Errorf("rule severity = %v, want the catalog's high left unchanged", downgraded.Severity)
+	}
+}
+
 func findingKeys(findings []check.Finding) string {
 	var keys []string
 	for _, f := range findings {

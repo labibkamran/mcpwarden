@@ -7,7 +7,7 @@ Severities set the grade (critical −40, high −20, medium −10, low −5 fro
 | ID | Severity | Rule |
 |---|---|---|
 | [MW001](#mw001) | critical | No authentication required |
-| [MW002](#mw002) | high | Host/Origin not validated (DNS rebinding) |
+| [MW002](#mw002) | high (medium on a remote server that needs a token) | Host/Origin not validated (DNS rebinding) |
 | [MW003](#mw003) | medium | Wildcard CORS |
 | [MW004](#mw004) | medium | Missing protected resource metadata |
 | [MW005](#mw005) | high | PKCE S256 not advertised |
@@ -42,6 +42,8 @@ MW008 and MW009 read MCP client config files (`--config`) and never run the comm
 **Why it matters.** With DNS rebinding, a malicious web page can make a user's browser send requests to a server on their machine or network. The MCP specification requires servers to validate `Origin` and answer `403 Forbidden` when it is invalid.
 
 **How it is detected.** mcpwarden repeats `tools/list` with `Origin: https://evil.example`. Any `2xx` answer is a finding. A `401` proves nothing, because the server may check the token before the origin; pass a token with `--header "Authorization: Bearer …"` so the probe gets past authentication.
+
+**Severity.** High, except medium when the server is not on this machine and refuses `tools/list` without a token. Rebinding gives the attacker's page the user's network position and cookies, but the browser never sends a bearer token on its own, so the page gets the same `401` it would get by calling the server directly. The rule is still reported, because the MCP specification requires the check.
 
 **Fix.** Answer `403` to any request whose `Origin` is not on an allow-list. Bind servers that run locally to `127.0.0.1`, not `0.0.0.0`.
 

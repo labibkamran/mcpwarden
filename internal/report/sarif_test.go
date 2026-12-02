@@ -161,3 +161,44 @@ func TestSARIFLevelFollowsSeverity(t *testing.T) {
 		})
 	}
 }
+
+func TestSARIFRuleTakesTheHighestSeverityOfItsFindings(t *testing.T) {
+	var out bytes.Buffer
+	medium := check.Rule{ID: "MW900", Title: "Sample", Severity: check.SeverityMedium}
+	high := check.Rule{ID: "MW900", Title: "Sample", Severity: check.SeverityHigh}
+	results := []engine.Result{
+		{Target: mustTarget(t, "https://a.example/mcp"), Status: engine.StatusScanned, Findings: []check.Finding{{Rule: medium, Evidence: "seen"}}},
+		{Target: mustTarget(t, "http://127.0.0.1/mcp"), Status: engine.StatusScanned, Findings: []check.Finding{{Rule: high, Evidence: "seen"}}},
+	}
+
+	if err := report.SARIF(&out, results, "1.2.3"); err != nil {
+		t.Fatalf("SARIF error: %v", err)
+	}
+
+	var doc struct {
+		Runs []struct {
+			Tool struct {
+				Driver struct {
+					Rules []struct {
+						Properties struct {
+							SecuritySeverity string `json:"security-severity"`
+						} `json:"properties"`
+					} `json:"rules"`
+				} `json:"driver"`
+			} `json:"tool"`
+			Results []struct {
+				Level string `json:"level"`
+			} `json:"results"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatalf("decode SARIF: %v", err)
+	}
+	run := doc.Runs[0]
+	if len(run.Tool.Driver.Rules) != 1 || run.Tool.Driver.Rules[0].Properties.SecuritySeverity != "8.0" {
+		t.Errorf("rules = %+v, want one at security-severity 8.0", run.Tool.Driver.Rules)
+	}
+	if run.Results[0].Level != "warning" || run.Results[1].Level != "error" {
+		t.Errorf("levels %q, %q; want warning, error", run.Results[0].Level, run.Results[1].Level)
+	}
+}
